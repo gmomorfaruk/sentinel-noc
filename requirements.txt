@@ -1,0 +1,6 @@
+fastapi
+httpx
+py-vapid
+pywebpush
+pytest
+uvicorn[standard]

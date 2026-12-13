@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b0f17" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>SentinelNOC — Central Panel &amp; Uptime Command Center</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/static/icons/icon-192.png" />
+  <link rel="icon" type="image/png" href="/static/icons/icon-192.png" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Persistent Critical Alarm Banner -->
+  <div id="criticalBanner" class="critical-banner hidden">
+    <div class="critical-banner-left">
+      <span class="pulse-dot critical"></span>
+      <div>
+        <strong id="criticalBannerTitle">CRITICAL OUTAGE DETECTED</strong>
+        <span id="criticalBannerDetail" class="critical-banner-detail"></span>
+      </div>
+    </div>
+    <div class="critical-banner-actions">
+      <span id="sirenStatusLabel" class="siren-pill">ALARM ACTIVE</span>
+      <button id="bannerAckAllBtn" class="btn btn-light btn-sm">Acknowledge &amp; Silence</button>
+    </div>
+  </div>
+
+  <!-- Top Navigation / Command Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">SN</div>
+      <div>
+        <h1>SentinelNOC</h1>
+        <p class="subtitle">Centralized Virtualizor, cPanel/WHM, Website &amp; Webhook Monitor</p>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <div id="sseStatus" class="conn-pill connecting">
+        <span class="dot"></span>
+        <span id="sseStatusText">Connecting...</span>
+      </div>
+
+      <div class="sound-bar">
+        <button id="armAudioBtn" class="btn btn-warning btn-sm" title="Click to enable alert audio & desktop notifications">
+          Enable Sound
+        </button>
+        <button id="muteBtn" class="btn btn-ghost btn-sm" title="Mute/Unmute alert sounds">
+          Mute
+        </button>
+        <input id="volumeSlider" type="range" min="0" max="100" value="75" title="Alert Volume" />
+        <button id="testCritBtn" class="btn btn-ghost btn-sm" title="Test Critical Siren">Test Siren</button>
+        <button id="testWarnBtn" class="btn btn-ghost btn-sm" title="Test Warning Chime">Test Chime</button>
+      </div>
+
+      <button id="installAppBtn" class="btn btn-success btn-sm hidden" title="Install SentinelNOC as a mobile/desktop app">
+        Install App
+      </button>
+      <button id="mobilePushBtn" class="btn btn-secondary btn-sm" title="Enable background Web Push alerts on this device">
+        Mobile Push
+      </button>
+      <button id="checkAllBtn" class="btn btn-secondary btn-sm">Check All Now</button>
+      <button id="settingsBtn" class="btn btn-secondary btn-sm">Settings &amp; Mobile Alerts</button>
+      <button id="addPanelBtn" class="btn btn-primary btn-sm">+ Add Panel / Site</button>
+    </div>
+  </header>
+
+  <!-- KPI Summary Strip -->
+  <section class="kpi-strip">
+    <div class="kpi-card">
+      <span class="kpi-label">Connected Panels</span>
+      <strong id="kpiTotal" class="kpi-value">0</strong>
+    </div>
+    <div class="kpi-card kpi-up">
+      <span class="kpi-label">Online (UP)</span>
+      <strong id="kpiUp" class="kpi-value">0</strong>
+    </div>
+    <div class="kpi-card kpi-warn">
+      <span class="kpi-label">Warnings</span>
+      <strong id="kpiWarn" class="kpi-value">0</strong>
+    </div>
+    <div class="kpi-card kpi-down">
+      <span class="kpi-label">Down / Critical</span>
+      <strong id="kpiDown" class="kpi-value">0</strong>
+    </div>
+    <div class="kpi-card kpi-alerts">
+      <span class="kpi-label">Open Alerts</span>
+      <strong id="kpiOpenAlerts" class="kpi-value">0</strong>
+    </div>
+  </section>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+    <!-- Left: Panels Grid -->
+    <section class="panels-section">
+      <div class="section-header">
+        <h2>Connected Panels &amp; Monitors</h2>
+        <div class="filters">
+          <input id="searchInput" type="search" placeholder="Search panel, domain, group..." />
+          <select id="typeFilter">
+            <option value="all">All Types</option>
+            <option value="virtualizor">Virtualizor</option>
+            <option value="cpanel_whm">cPanel / WHM</option>
+            <option value="proxmox">Proxmox VE</option>
+            <option value="website">Website + SSL</option>
+            <option value="tcp_port">TCP Port</option>
+            <option value="custom_json">Custom JSON</option>
+            <option value="webhook">Webhook</option>
+          </select>
+          <select id="statusFilter">
+            <option value="all">All Statuses</option>
+            <option value="down">Down</option>
+            <option value="warning">Warning</option>
+            <option value="up">Up</option>
+            <option value="paused">Paused</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="panelsEmpty" class="empty-state hidden">
+        <h3>No Panels Connected Yet</h3>
+        <p>
+          Connect your Virtualizor nodes, WHM/cPanel servers, client websites, TCP ports,
+          or incoming webhooks to monitor everything from one screen with instant sound alerts.
+        </p>
+        <div class="empty-actions">
+          <button id="emptyAddBtn" class="btn btn-primary">+ Connect First Panel</button>
+          <button id="emptySimBtn" class="btn btn-secondary">Simulate Test Alert</button>
+        </div>
+      </div>
+
+      <div id="panelsGrid" class="panels-grid"></div>
+    </section>
+
+    <!-- Right: Live Alert & Incident Feed -->
+    <aside class="alerts-section">
+      <div class="section-header">
+        <h2>Alert Feed</h2>
+        <div class="alert-header-actions">
+          <button id="ackAllBtn" class="btn btn-ghost btn-xs">Ack All</button>
+          <button id="simCritBtn" class="btn btn-ghost btn-xs" title="Trigger a test critical alert">Simulate Down</button>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="active">Active (<span id="activeTabCount">0</span>)</button>
+        <button class="tab-btn" data-tab="resolved">Resolved (<span id="resolvedTabCount">0</span>)</button>
+        <button id="clearResolvedBtn" class="btn btn-ghost btn-xs ml-auto">Clear Resolved</button>
+      </div>
+
+      <div id="alertsList" class="alerts-list"></div>
+    </aside>
+  </main>
+
+  <!-- Add / Edit Panel Modal -->
+  <div id="panelModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="panelModalTitle">Add Panel / Monitor</h3>
+        <button class="modal-close" data-close="panelModal">&times;</button>
+      </div>
+      <form id="panelForm" class="modal-body">
+        <input type="hidden" id="panelIdField" />
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="panelName">Display Name *</label>
+            <input id="panelName" type="text" required placeholder="e.g. Node-1 Virtualizor / Main WHM / Client Site" />
+          </div>
+          <div class="form-group">
+            <label for="panelGroup">Group / Cluster</label>
+            <input id="panelGroup" type="text" value="Production" placeholder="e.g. Production, US-Nodes, Shared-Hosting" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="panelType">Integration Type *</label>
+            <select id="panelType">
+              <option value="website">Website (HTTP/HTTPS + SSL Expiry)</option>
+              <option value="virtualizor">Virtualizor Panel API</option>
+              <option value="cpanel_whm">cPanel / WHM Panel API</option>
+              <option value="proxmox">Proxmox VE Server API</option>
+              <option value="tcp_port">TCP Service / Port</option>
+              <option value="custom_json">Custom Dashboard JSON Endpoint</option>
+              <option value="webhook">Incoming Webhook Receiver</option>
+            </select>
+          </div>
+          <div class="form-group" id="urlFieldGroup">
+            <label for="panelUrl" id="panelUrlLabel">Panel / Site URL *</label>
+            <input id="panelUrl" type="text" placeholder="https://example.com" />
+          </div>
+        </div>
+
+        <!-- Dynamic Type-Specific Fields -->
+        <div id="dynamicFields" class="dynamic-box"></div>
+
+        <div class="form-row">
+          <div class="form-group" id="intervalGroup">
+            <label for="panelInterval">Check Interval (seconds)</label>
+            <input id="panelInterval" type="number" min="5" max="3600" value="30" />
+          </div>
+          <div class="form-group" id="timeoutGroup">
+            <label for="panelTimeout">Timeout (seconds)</label>
+            <input id="panelTimeout" type="number" min="2" max="60" value="10" />
+          </div>
+        </div>
+
+        <div class="checkbox-row">
+          <label class="checkbox-label">
+            <input id="panelVerifySsl" type="checkbox" />
+            <span>Verify TLS Certificate strictly (uncheck for self-signed panel ports like :4085 / :2087)</span>
+          </label>
+          <label class="checkbox-label">
+            <input id="panelEnabled" type="checkbox" checked />
+            <span>Monitoring Enabled</span>
+          </label>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close="panelModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save &amp; Connect</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Panel Details & History Modal -->
+  <div id="detailModal" class="modal-backdrop hidden">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="detailTitle">Panel Details</h3>
+          <p id="detailSubtitle" class="subtitle"></p>
+        </div>
+        <button class="modal-close" data-close="detailModal">&times;</button>
+      </div>
+      <div class="modal-body" id="detailBody"></div>
+    </div>
+  </div>
+
+  <!-- Settings & Webhook Guide Modal -->
+  <div id="settingsModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Alert Thresholds &amp; Webhook Setup</h3>
+        <button class="modal-close" data-close="settingsModal">&times;</button>
+      </div>
+      <form id="settingsForm" class="modal-body">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="setDiskWarn">Disk Warning (%)</label>
+            <input id="setDiskWarn" type="number" min="10" max="99" value="80" />
+          </div>
+          <div class="form-group">
+            <label for="setDiskCrit">Disk Critical (%)</label>
+            <input id="setDiskCrit" type="number" min="10" max="100" value="92" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="setRamWarn">RAM Warning (%)</label>
+            <input id="setRamWarn" type="number" min="10" max="99" value="85" />
+          </div>
+          <div class="form-group">
+            <label for="setRamCrit">RAM Critical (%)</label>
+            <input id="setRamCrit" type="number" min="10" max="100" value="95" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="setLoadWarn">Server Load Warning (1m)</label>
+            <input id="setLoadWarn" type="number" step="0.5" min="0.5" value="4.0" />
+          </div>
+          <div class="form-group">
+            <label for="setLoadCrit">Server Load Critical (1m)</label>
+            <input id="setLoadCrit" type="number" step="0.5" min="0.5" value="10.0" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="setSslWarn">SSL Expiry Warning (days)</label>
+            <input id="setSslWarn" type="number" min="1" max="90" value="14" />
+          </div>
+          <div class="form-group">
+            <label for="setSslCrit">SSL Expiry Critical (days)</label>
+            <input id="setSslCrit" type="number" min="0" max="60" value="5" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="setWebhookSecret">Optional Webhook Secret (`X-Webhook-Secret` header or `?secret=`)</label>
+          <input id="setWebhookSecret" type="text" placeholder="Leave blank to allow unauthenticated local webhooks" />
+        </div>
+
+        <div class="dynamic-box">
+          <strong>Mobile Push Channels (Works Even When Browser Is Closed)</strong>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="setTgToken">Telegram Bot Token</label>
+              <input id="setTgToken" type="password" placeholder="123456:ABC-DEF..." />
+            </div>
+            <div class="form-group">
+              <label for="setTgChatId">Telegram Chat / Group ID</label>
+              <input id="setTgChatId" type="text" placeholder="e.g. 987654321 or -100..." />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="setNtfyUrl">ntfy Topic URL (ntfy.sh app on Android/iOS)</label>
+              <input id="setNtfyUrl" type="url" placeholder="https://ntfy.sh/your-private-noc-topic" />
+            </div>
+            <div class="form-group">
+              <label for="setDiscordUrl">Discord Webhook URL</label>
+              <input id="setDiscordUrl" type="password" placeholder="https://discord.com/api/webhooks/..." />
+            </div>
+          </div>
+          <div class="form-row" style="align-items:center;">
+            <label class="checkbox-label">
+              <input id="setNotifyResolve" type="checkbox" checked />
+              <span>Also push when an outage recovers</span>
+            </label>
+            <div style="text-align:right;">
+              <button type="button" id="testMobileNotifyBtn" class="btn btn-secondary btn-sm">Test Mobile Notifications</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="webhook-guide">
+          <strong>Universal Webhook Endpoint:</strong>
+          <code id="genericWebhookUrl">POST /api/webhooks/ingest</code>
+          <pre id="genericWebhookCurl"></pre>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close="settingsModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Settings</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
